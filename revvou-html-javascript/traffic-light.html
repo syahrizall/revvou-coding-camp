@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Traffic Light Simulation</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <style type="text/tailwindcss">
+        .light {
+            @apply w-28 h-28 rounded-full mx-auto transition-all duration-500;
+        }
+        .light-off {
+            @apply opacity-20;
+        }
+        .red-on {
+            background-color: #ff2d2d;
+            box-shadow: 0 0 40px 15px rgba(255, 45, 45, 0.7);
+        }
+        .yellow-on {
+            background-color: #ffd700;
+            box-shadow: 0 0 40px 15px rgba(255, 215, 0, 0.7);
+        }
+        .green-on {
+            background-color: #00e676;
+            box-shadow: 0 0 40px 15px rgba(0, 230, 118, 0.7);
+        }
+        .red-base   { background-color: #7a0000; }
+        .yellow-base { background-color: #7a6000; }
+        .green-base  { background-color: #005a2e; }
+    </style>
+</head>
+<body class="min-h-screen bg-gradient-to-br from-gray-900 via-slate-800 to-gray-900 flex flex-col items-center justify-center gap-8 p-8">
+
+    <!-- Title -->
+    <h1 class="text-4xl font-bold text-white tracking-widest drop-shadow-lg">🚦 Traffic Light</h1>
+
+    <!-- Traffic Light Housing -->
+    <div class="relative flex flex-col items-center">
+
+        <!-- Housing -->
+        <div class="bg-gray-800 border-4 border-gray-600 rounded-3xl px-8 py-6 flex flex-col gap-6 shadow-2xl">
+            <div id="light-red"    class="light red-base light-off"></div>
+            <div id="light-yellow" class="light yellow-base light-off"></div>
+            <div id="light-green"  class="light green-base light-off"></div>
+        </div>
+
+        <!-- Pole -->
+        <div class="w-5 h-24 bg-gradient-to-b from-gray-600 to-gray-700 rounded-b-lg shadow-lg"></div>
+
+        <!-- Base -->
+        <div class="w-32 h-5 bg-gray-700 rounded-full shadow-lg"></div>
+    </div>
+
+    <!-- Status Badge -->
+    <div id="status-badge" class="px-8 py-3 rounded-full text-xl font-bold text-white tracking-wide shadow-xl transition-all duration-500 bg-gray-700">
+        —
+    </div>
+
+    <!-- Timer Bar -->
+    <div class="w-72 bg-gray-700 rounded-full h-3 overflow-hidden shadow-inner">
+        <div id="timer-bar" class="h-full rounded-full transition-none bg-white" style="width: 100%"></div>
+    </div>
+    <p id="timer-text" class="text-gray-400 text-sm -mt-4">Next change in <span id="countdown">—</span>s</p>
+
+    <!-- Controls -->
+    <div class="flex gap-4 mt-2">
+        <button id="btn-toggle"
+            onclick="toggleSimulation()"
+            class="px-6 py-3 bg-white/10 hover:bg-white/20 border border-white/20 text-white font-semibold rounded-xl transition-all duration-200 backdrop-blur-sm shadow-lg">
+            ⏸ Pause
+        </button>
+        <button onclick="nextLight()"
+            class="px-6 py-3 bg-white/10 hover:bg-white/20 border border-white/20 text-white font-semibold rounded-xl transition-all duration-200 backdrop-blur-sm shadow-lg">
+            ⏭ Skip
+        </button>
+    </div>
+
+    <script>
+        // --- State ---
+        const lights = [
+            {
+                id: 'light-red',
+                activeClass: 'red-on',
+                baseClass: 'red-base',
+                label: 'STOP',
+                color: 'bg-red-600',
+                barColor: '#ff2d2d',
+                duration: 5000,
+            },
+            {
+                id: 'light-yellow',
+                activeClass: 'yellow-on',
+                baseClass: 'yellow-base',
+                label: 'CAUTION',
+                color: 'bg-yellow-400',
+                barColor: '#ffd700',
+                duration: 2000,
+            },
+            {
+                id: 'light-green',
+                activeClass: 'green-on',
+                baseClass: 'green-base',
+                label: 'GO',
+                color: 'bg-green-500',
+                barColor: '#00e676',
+                duration: 4000,
+            },
+        ];
+
+        let currentIndex = 0;
+        let intervalId = null;
+        let timerBarId = null;
+        let countdownId = null;
+        let isPaused = false;
+        let elapsed = 0;
+        let startTime = null;
+
+        const badge    = document.getElementById('status-badge');
+        const bar      = document.getElementById('timer-bar');
+        const countdown = document.getElementById('countdown');
+        const btnToggle = document.getElementById('btn-toggle');
+
+        function activateLight(index) {
+            // Turn off all lights
+            lights.forEach(l => {
+                const el = document.getElementById(l.id);
+                el.classList.remove(l.activeClass);
+                el.classList.add('light-off');
+            });
+
+            const current = lights[index];
+            const el = document.getElementById(current.id);
+            el.classList.remove('light-off');
+            el.classList.add(current.activeClass);
+
+            // Update badge
+            badge.textContent = current.label;
+            badge.style.background = current.barColor + '33';
+            badge.style.borderColor = current.barColor;
+            badge.style.border = `2px solid ${current.barColor}`;
+            badge.style.color = current.barColor;
+
+            // Update bar color
+            bar.style.background = current.barColor;
+        }
+
+        function startTimerBar(duration) {
+            clearInterval(timerBarId);
+            clearInterval(countdownId);
+
+            startTime = Date.now() - elapsed;
+            const totalDuration = duration;
+
+            timerBarId = setInterval(() => {
+                if (isPaused) return;
+                elapsed = Date.now() - startTime;
+                const pct = Math.max(0, 100 - (elapsed / totalDuration) * 100);
+                bar.style.width = pct + '%';
+                countdown.textContent = ((totalDuration - elapsed) / 1000).toFixed(1);
+            }, 50);
+        }
+
+        function goToNext() {
+            elapsed = 0;
+            currentIndex = (currentIndex + 1) % lights.length;
+            activateLight(currentIndex);
+            scheduleNext();
+        }
+
+        function scheduleNext() {
+            clearTimeout(intervalId);
+            const duration = lights[currentIndex].duration;
+            startTimerBar(duration);
+
+            const remaining = duration - elapsed;
+            intervalId = setTimeout(goToNext, remaining);
+        }
+
+        function toggleSimulation() {
+            if (!isPaused) {
+                // Pause
+                isPaused = true;
+                clearTimeout(intervalId);
+                clearInterval(timerBarId);
+                elapsed = Date.now() - startTime;
+                btnToggle.textContent = '▶ Resume';
+            } else {
+                // Resume
+                isPaused = false;
+                btnToggle.textContent = '⏸ Pause';
+                scheduleNext();
+            }
+        }
+
+        function nextLight() {
+            clearTimeout(intervalId);
+            clearInterval(timerBarId);
+            elapsed = 0;
+            if (isPaused) {
+                isPaused = false;
+                btnToggle.textContent = '⏸ Pause';
+            }
+            goToNext();
+        }
+
+        // --- Init ---
+        activateLight(currentIndex);
+        scheduleNext();
+    </script>
+
+</body>
+</html>
